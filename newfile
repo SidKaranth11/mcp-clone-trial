@@ -1,0 +1,313 @@
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.*;
+
+public class TodoistMCP {
+
+    // Todoist API URLs
+    private static final String TODOIST_CREATE_TASK_URL =
+            "https://api.todoist.com/api/v1/tasks";
+
+    private static final String TODOIST_TASK_URL =
+            "https://api.todoist.com/api/v1/tasks";
+
+    /*
+    ---------------------------------------------------
+    Helper method: Send POST request with JSON
+    ---------------------------------------------------
+    */
+    public static Map<String, Object> postJson(
+            String urlString,
+            String jsonPayload
+    ) {
+
+        Map<String, Object> result = new HashMap<>();
+
+        try {
+
+            // Read token from environment variable
+            String token = System.getenv("TODOIST_API_TOKEN");
+
+            if (token == null || token.isBlank()) {
+
+                result.put("ok", false);
+                result.put(
+                        "error",
+                        "Missing TODOIST_API_TOKEN environment variable."
+                );
+
+                return result;
+            }
+
+            // Create URL object
+            URL url = new URL(urlString);
+
+            // Open HTTP connection
+            HttpURLConnection connection =
+                    (HttpURLConnection) url.openConnection();
+
+            // Configure request
+            connection.setRequestMethod("POST");
+
+            connection.setRequestProperty(
+                    "Authorization",
+                    "Bearer " + token
+            );
+
+            connection.setRequestProperty(
+                    "Content-Type",
+                    "application/json"
+            );
+
+            connection.setRequestProperty(
+                    "Accept",
+                    "application/json"
+            );
+
+            connection.setDoOutput(true);
+
+            // Send JSON body
+            try (OutputStream os = connection.getOutputStream()) {
+
+                byte[] input =
+                        jsonPayload.getBytes("utf-8");
+
+                os.write(input, 0, input.length);
+            }
+
+            // Read response
+            int statusCode = connection.getResponseCode();
+
+            BufferedReader reader =
+                    new BufferedReader(
+                            new InputStreamReader(
+                                    connection.getInputStream(),
+                                    "utf-8"
+                            )
+                    );
+
+            StringBuilder response =
+                    new StringBuilder();
+
+            String line;
+
+            while ((line = reader.readLine()) != null) {
+                response.append(line.trim());
+            }
+
+            reader.close();
+
+            result.put("ok", true);
+            result.put("status_code", statusCode);
+            result.put("response", response.toString());
+
+        }
+
+        catch (Exception e) {
+
+            result.put("ok", false);
+            result.put("error", e.getMessage());
+        }
+
+        return result;
+    }
+
+    /*
+    ---------------------------------------------------
+    CREATE TASK
+    ---------------------------------------------------
+    */
+    public static Map<String, Object> createTask(
+
+            String content,
+            String description,
+            String dueString,
+            Integer priority,
+            List<String> labels
+    ) {
+
+        Map<String, Object> result =
+                new HashMap<>();
+
+        // Validation
+        if (content == null || content.isBlank()) {
+
+            result.put("ok", false);
+            result.put("error", "content is required.");
+
+            return result;
+        }
+
+        // Build JSON manually
+        StringBuilder json =
+                new StringBuilder();
+
+        json.append("{");
+
+        json.append("\"content\":\"")
+                .append(content)
+                .append("\"");
+
+        // Optional description
+        if (description != null &&
+                !description.isBlank()) {
+
+            json.append(",\"description\":\"")
+                    .append(description)
+                    .append("\"");
+        }
+
+        // Optional due string
+        if (dueString != null &&
+                !dueString.isBlank()) {
+
+            json.append(",\"due_string\":\"")
+                    .append(dueString)
+                    .append("\"");
+        }
+
+        // Optional priority
+        if (priority != null) {
+
+            if (priority < 1 || priority > 4) {
+
+                result.put("ok", false);
+
+                result.put(
+                        "error",
+                        "priority must be between 1 and 4."
+                );
+
+                return result;
+            }
+
+            json.append(",\"priority\":")
+                    .append(priority);
+        }
+
+        // Optional labels
+        if (labels != null &&
+                !labels.isEmpty()) {
+
+            json.append(",\"labels\":[");
+
+            for (int i = 0; i < labels.size(); i++) {
+
+                json.append("\"")
+                        .append(labels.get(i))
+                        .append("\"");
+
+                if (i != labels.size() - 1) {
+                    json.append(",");
+                }
+            }
+
+            json.append("]");
+        }
+
+        json.append("}");
+
+        // Send request
+        return postJson(
+                TODOIST_CREATE_TASK_URL,
+                json.toString()
+        );
+    }
+
+    /*
+    ---------------------------------------------------
+    DELETE TASK
+    ---------------------------------------------------
+    */
+    public static Map<String, Object> deleteTask(
+            String taskId
+    ) {
+
+        Map<String, Object> result =
+                new HashMap<>();
+
+        try {
+
+            String token =
+                    System.getenv("TODOIST_API_TOKEN");
+
+            if (token == null || token.isBlank()) {
+
+                result.put("ok", false);
+
+                result.put(
+                        "error",
+                        "Missing TODOIST_API_TOKEN"
+                );
+
+                return result;
+            }
+
+            String deleteUrl =
+                    TODOIST_TASK_URL + "/" + taskId;
+
+            URL url = new URL(deleteUrl);
+
+            HttpURLConnection connection =
+                    (HttpURLConnection)
+                            url.openConnection();
+
+            connection.setRequestMethod("DELETE");
+
+            connection.setRequestProperty(
+                    "Authorization",
+                    "Bearer " + token
+            );
+
+            int status =
+                    connection.getResponseCode();
+
+            result.put("ok", true);
+
+            result.put(
+                    "message",
+                    "Task deleted successfully."
+            );
+
+            result.put("status_code", status);
+        }
+
+        catch (Exception e) {
+
+            result.put("ok", false);
+
+            result.put("error", e.getMessage());
+        }
+
+        return result;
+    }
+
+    /*
+    ---------------------------------------------------
+    MAIN METHOD
+    ---------------------------------------------------
+    */
+    public static void main(String[] args) {
+
+        System.out.println(
+                "Todoist Java MCP Started"
+        );
+
+        // Example create task
+        Map<String, Object> createResult =
+                createTask(
+                        "Study Java MCP",
+                        "Learn Java version of MCP",
+                        "tomorrow",
+                        4,
+                        Arrays.asList("java", "mcp")
+                );
+
+        System.out.println(createResult);
+
+
+    }
+}
